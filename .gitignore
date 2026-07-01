@@ -1,0 +1,48 @@
+# Maven
+target/
+*.jar
+*.war
+*.ear
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Spring Boot
+application-local.yml
+
+# Python
+__pycache__/
+*.pyc
+
+# Superpowers working state
+.superpowers/
+
+# Node / Frontend
+node_modules/
+dist/
+
+# Data / Runtime
+data/
+*.mv.db
+*.mv.db.lock
+*.trace.db
+nohup.out
+
+# Docker volumes
+mysql_data/
+
+# JRE
+jre-minimal/

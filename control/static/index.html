@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sync Platform · 服务控制台</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0d1117; color: #c9d1d9;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    padding: 40px 20px;
+  }
+  h1 { font-size: 24px; color: #e6edf3; }
+  .sub { color: #8b949e; font-size: 13px; margin: 4px 0 20px; }
+
+  /* alerts */
+  .alerts { max-width: 900px; width: 100%; margin-bottom: 16px; }
+  .alert {
+    background: #da363315; border: 1px solid #da3633; border-radius: 8px;
+    padding: 10px 14px; margin-bottom: 6px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; color: #f85149;
+    animation: flashIn .3s;
+  }
+  @keyframes flashIn { from { opacity: 0; transform: translateY(-10px); } }
+  .alert-time { color: #8b949e; font-size: 12px; }
+  .alert-dismiss { cursor: pointer; color: #f85149; font-size: 16px; }
+  .clear-alerts-btn {
+    background: none; border: 1px solid #30363d; color: #8b949e;
+    padding: 4px 12px; border-radius: 6px; cursor: pointer; font-size: 12px;
+    margin-bottom: 12px;
+  }
+  .clear-alerts-btn:hover { color: #c9d1d9; border-color: #58a6ff; }
+
+  /* actions */
+  .actions { display: flex; gap: 10px; margin-bottom: 24px; }
+  button {
+    padding: 8px 18px; border-radius: 8px; border: 1px solid #30363d;
+    background: #21262d; color: #c9d1d9; font-size: 13px; cursor: pointer;
+    transition: all .15s;
+  }
+  button:hover { border-color: #58a6ff; }
+  button.primary { background: #238636; border-color: #2ea043; color: #fff; }
+  button.primary:hover { background: #2ea043; }
+  button.danger { background: #da3633; border-color: #f85149; color: #fff; }
+  button.danger:hover { background: #f85149; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* cards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; max-width: 1000px; width: 100%; }
+  .card {
+    background: #161b22; border: 1px solid #30363d; border-radius: 12px;
+    padding: 22px; transition: border-color .3s;
+  }
+  .card.stopped  { border-color: #30363d; }
+  .card.running  { border-color: #2ea04355; }
+  .card.starting { border-color: #d2992255; }
+  .card.offline  { border-color: #f8514955; animation: blink .8s; }
+  @keyframes blink { 0%, 100% { border-color: #f85149; } 50% { border-color: #30363d; } }
+
+  .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .card-title { display: flex; align-items: center; gap: 10px; }
+  .card-icon { font-size: 28px; }
+  .card-name { font-size: 15px; font-weight: 600; color: #e6edf3; }
+  .card-desc { font-size: 11px; color: #8b949e; margin-bottom: 14px; line-height: 1.4; }
+
+  .status-badge { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .dot-stopped  { background: #f85149; }
+  .dot-running  { background: #3fb950; box-shadow: 0 0 8px #3fb95066; }
+  .dot-starting { background: #d29922; box-shadow: 0 0 8px #d2992266; animation: pulse .5s infinite; }
+  .dot-offline  { background: #f85149; box-shadow: 0 0 8px #f8514966; animation: pulse .3s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+
+  .status-text { font-size: 12px; letter-spacing: .3px; }
+  .stopped .status-text  { color: #f85149; }
+  .running .status-text  { color: #3fb950; }
+  .starting .status-text { color: #d29922; }
+
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row button { flex: 1; padding: 7px 0; font-size: 12px; }
+
+  .footer { margin-top: 20px; font-size: 12px; color: #484f58; display: flex; gap: 24px; align-items: center; }
+  .footer-conn { display: flex; align-items: center; gap: 6px; }
+  .footer-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #3fb950; box-shadow: 0 0 6px #3fb95066;
+  }
+</style>
+</head>
+<body>
+  <h1>⚡ Sync Platform 控制台</h1>
+  <div class="sub">启动前自动清理端口占用 · 掉线实时告警</div>
+
+  <div class="alerts" id="alerts"></div>
+
+  <div class="actions">
+    <button class="primary" onclick="startAll()">▶ 启动全部</button>
+    <button class="danger" onclick="stopAll()">⏹ 停止全部</button>
+  </div>
+
+  <div class="cards" id="cards"></div>
+  <div class="footer">
+    <div class="footer-conn"><div class="footer-dot"></div> 控制台运行中</div>
+    <span>状态 3s 刷新</span>
+  </div>
+
+<script>
+const template = (svc) => `
+  <div class="card stopped" id="card-${svc.id}">
+    <div class="card-header">
+      <div class="card-title">
+        <span class="card-icon">${svc.icon}</span>
+        <span class="card-name">${svc.name}</span>
+      </div>
+      <div class="status-badge" id="badge-${svc.id}">
+        <div class="dot dot-stopped"></div>
+        <span class="status-text">—</span>
+      </div>
+    </div>
+    <div class="card-desc">${svc.desc}</div>
+    <div class="btn-row">
+      <button class="primary" onclick="startSvc('${svc.id}')" id="start-${svc.id}">▶ 启动</button>
+      <button onclick="stopSvc('${svc.id}')" id="stop-${svc.id}">⏹ 停止</button>
+    </div>
+  </div>`;
+
+const LABELS = {
+  running:  { cls: 'running',  label: '运行中', dot: 'dot-running' },
+  starting: { cls: 'starting', label: '启动中', dot: 'dot-starting' },
+  stopped:  { cls: 'stopped',  label: '已停止', dot: 'dot-stopped' },
+  offline:  { cls: 'offline',  label: '已掉线', dot: 'dot-offline' },
+};
+
+let firstLoad = true;
+
+async function api(method, path) {
+  const r = await fetch(path, { method });
+  return r.json();
+}
+
+function updateCard(id, svc) {
+  const label = LABELS[svc.status] || LABELS.stopped;
+  const card = document.getElementById(`card-${id}`);
+  card.className = `card ${label.cls}`;
+
+  const badge = document.getElementById(`badge-${id}`);
+  badge.innerHTML = `<div class="dot ${label.dot}"></div><span class="status-text">${label.label}</span>`;
+
+  document.getElementById(`start-${id}`).disabled  = svc.status === 'running' || svc.status === 'starting';
+  document.getElementById(`stop-${id}`).disabled   = svc.status === 'stopped';
+}
+
+function updateAlerts(alerts) {
+  const container = document.getElementById('alerts');
+  if (!alerts || !alerts.length) {
+    container.innerHTML = '';
+    return;
+  }
+  container.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+      <span style="color:#f85149;font-size:13px">⚠ 掉线记录</span>
+      <button class="clear-alerts-btn" onclick="clearAlerts()">清除</button>
+    </div>
+    ${alerts.slice().reverse().map(a => `
+      <div class="alert">
+        <span>${a.name}（${a.svc_id}）在 ${a.time_str} 掉线</span>
+      </div>
+    `).join('')}
+  `;
+}
+
+async function refresh() {
+  const data = await api('GET', '/api/status');
+  if (!data || data.detail) return;
+
+  const cards = document.getElementById('cards');
+  if (!cards.children.length) {
+    const items = Object.entries(data).filter(([k]) => !k.startsWith('_'));
+    items.sort((a, b) => a[1].order - b[1].order);
+    for (const [id, svc] of items) {
+      cards.insertAdjacentHTML('beforeend', template({...svc, id}));
+    }
+  }
+
+  for (const [id, svc] of Object.entries(data)) {
+    if (id.startsWith('_')) continue;
+    updateCard(id, svc);
+  }
+
+  if (data._alerts) updateAlerts(data._alerts);
+  firstLoad = false;
+}
+
+async function startSvc(id) {
+  document.getElementById(`start-${id}`).disabled = true;
+  updateCard(id, {status: 'starting'});
+  await api('POST', `/api/start/${id}`);
+  setTimeout(refresh, 2000);
+}
+
+async function stopSvc(id) {
+  document.getElementById(`stop-${id}`).disabled = true;
+  updateCard(id, {status: 'stopped'});
+  await api('POST', `/api/stop/${id}`);
+  setTimeout(refresh, 1500);
+}
+
+async function startAll() {
+  await api('POST', '/api/start-all');
+  setTimeout(refresh, 3000);
+}
+
+async function stopAll() {
+  await api('POST', '/api/stop-all');
+  setTimeout(refresh, 2000);
+}
+
+async function clearAlerts() {
+  await api('POST', '/api/clear-alerts');
+}
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

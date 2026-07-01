@@ -1,0 +1,60 @@
+{
+  "name": "sync-platform",
+  "version": "1.0.0",
+  "description": "移动设备远程控制平台",
+  "main": "main.js",
+  "scripts": {
+    "dev": "electron .",
+    "build:frontend": "cd ../sync-frontend && npx vite build",
+    "build:win": "npm run build:frontend && electron-builder --win",
+    "build:mac": "npm run build:frontend && electron-builder --mac"
+  },
+  "build": {
+    "appId": "com.sync.platform",
+    "productName": "Sync Platform",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "build-resources/jre-minimal", "to": "jre-minimal" },
+      { "from": "build-resources/frontend", "to": "frontend" },
+      { "from": "build-resources/backend", "to": "backend" }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": null
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Sync Platform"
+    }
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "electron": "^42.5.0",
+    "electron-builder": "^26.15.3"
+  }
+}

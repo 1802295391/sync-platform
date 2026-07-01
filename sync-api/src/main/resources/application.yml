@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3307/sync_platform?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+    username: root
+    password: sync123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+    database-platform: org.hibernate.dialect.MySQLDialect
+  sql:
+    init:
+      mode: never
+
+netty:
+  gateway:
+    port: 9090
+
+ocr:
+  service:
+    url: ${OCR_SERVICE_URL:http://localhost:8000}
+
+adb:
+  path: ${ADB_PATH:/Users/lxh/.workbuddy/binaries/android/platform-tools/adb}
+
+server:
+  port: 8080
