@@ -1,5 +1,6 @@
 # sync-platform 开发环境启动指南
-
+#录制回放演示视频
+https://github.com/user-attachments/assets/cff56ae1-2460-4e00-8e43-d7ca84139281
 ## 项目结构
 
 ```
@@ -219,3 +220,7 @@ ipconfig getifaddr en0
 # 修改配置
 vi ~/sonic/config/application-sonic-agent.yml  # 更新 sonic.agent.host
 ```
+
+
+
+
