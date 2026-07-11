@@ -29,6 +29,7 @@ __pycache__/
 
 # Superpowers working state
 .superpowers/
+.worktrees/
 
 # Node / Frontend
 node_modules/
