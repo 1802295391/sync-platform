@@ -35,6 +35,7 @@ class ReplayServiceTapRetryTest {
     @Mock ReplayStepLogService   stepLogService;
     @Mock ImageTempStore         imageTempStore;
     @Mock DiagnosisService       diagnosisService;
+    @Mock VlmLocator             vlmLocator;
 
     ReplayService service;
     final ObjectMapper objectMapper = new ObjectMapper();
@@ -42,7 +43,9 @@ class ReplayServiceTapRetryTest {
     @BeforeEach
     void setUp() {
         service = new ReplayService(scriptRepo, stepRepo, runRepo, roundRepo, stepLogRepo, adb, ocr, screenshot,
-                deviceService, stepLogService, imageTempStore, objectMapper, diagnosisService);
+                deviceService, stepLogService, imageTempStore, objectMapper, diagnosisService, vlmLocator);
+        lenient().when(vlmLocator.locate(any())).thenReturn(
+                new VlmLocator.LocateDecision(false, java.util.Optional.empty(), "DISABLED"));
     }
 
     // ── TAP_TEXT success ───────────────────────────────────────────────────
@@ -91,6 +94,7 @@ class ReplayServiceTapRetryTest {
         assertTrue(ex.getMessage().contains("不存在"));
         assertTrue(ex.getMessage().contains("3"));
         verify(ocr, times(3)).clickByText(any(), eq("不存在"), eq(0.5), eq(0.5), any());
+        verify(vlmLocator).locate(any());
         verify(adb, never()).tap(any(), anyDouble(), anyDouble(), anyInt(), anyInt());
     }
 

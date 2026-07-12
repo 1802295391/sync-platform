@@ -42,6 +42,7 @@ class ReplayServiceUpdateTest {
     @Mock ReplayStepLogService    stepLogService;
     @Mock ImageTempStore          imageTempStore;
     @Mock DiagnosisService        diagnosisService;
+    @Mock VlmLocator              vlmLocator;
 
     ReplayService service;
     final ObjectMapper objectMapper = new ObjectMapper();
@@ -49,7 +50,7 @@ class ReplayServiceUpdateTest {
     @BeforeEach
     void setUp() {
         service = new ReplayService(scriptRepo, stepRepo, runRepo, roundRepo, stepLogRepo, adb, ocr, screenshot,
-                deviceService, stepLogService, imageTempStore, objectMapper, diagnosisService);
+                deviceService, stepLogService, imageTempStore, objectMapper, diagnosisService, vlmLocator);
         lenient().when(scriptRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 

@@ -16,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,6 +45,12 @@ class ReplayServiceVlmFallbackTest {
     void setUp() {
         service = new ReplayService(scriptRepo, stepRepo, runRepo, roundRepo, stepLogRepo, adb, ocr, screenshot,
                 deviceService, stepLogService, imageTempStore, new ObjectMapper(), diagnosisService, vlmLocator);
+    }
+
+    @Test
+    void everyConstructorRequiresVlmLocator() {
+        assertTrue(Arrays.stream(ReplayService.class.getDeclaredConstructors())
+                .allMatch(constructor -> Arrays.asList(constructor.getParameterTypes()).contains(VlmLocator.class)));
     }
 
     @Test
