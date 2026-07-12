@@ -16,9 +16,11 @@ import com.sync.core.repository.ReplayStepRepository;
 import com.sync.core.service.DeviceService;
 import com.sync.core.service.OcrProxyService;
 import com.sync.core.service.ScreenshotService;
+import com.sync.core.vlm.VlmLocateRequest;
+import com.sync.core.vlm.VlmLocateResult;
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -33,7 +35,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReplayService {
 
     private final ReplayScriptRepository scriptRepo;
@@ -49,6 +50,42 @@ public class ReplayService {
     private final ImageTempStore         imageTempStore;
     private final ObjectMapper           objectMapper;
     private final DiagnosisService       diagnosisService;
+    private final VlmLocator             vlmLocator;
+
+    @Autowired
+    public ReplayService(ReplayScriptRepository scriptRepo, ReplayStepRepository stepRepo,
+                         ReplayRunRepository runRepo, ReplayRoundRepository roundRepo,
+                         ReplayStepLogRepository stepLogRepo, AdbCommandExecutor adb,
+                         OcrProxyService ocr, ScreenshotService screenshot,
+                         DeviceService deviceService, ReplayStepLogService stepLogService,
+                         ImageTempStore imageTempStore, ObjectMapper objectMapper,
+                         DiagnosisService diagnosisService, VlmLocator vlmLocator) {
+        this.scriptRepo = scriptRepo;
+        this.stepRepo = stepRepo;
+        this.runRepo = runRepo;
+        this.roundRepo = roundRepo;
+        this.stepLogRepo = stepLogRepo;
+        this.adb = adb;
+        this.ocr = ocr;
+        this.screenshot = screenshot;
+        this.deviceService = deviceService;
+        this.stepLogService = stepLogService;
+        this.imageTempStore = imageTempStore;
+        this.objectMapper = objectMapper;
+        this.diagnosisService = diagnosisService;
+        this.vlmLocator = vlmLocator;
+    }
+
+    ReplayService(ReplayScriptRepository scriptRepo, ReplayStepRepository stepRepo,
+                  ReplayRunRepository runRepo, ReplayRoundRepository roundRepo,
+                  ReplayStepLogRepository stepLogRepo, AdbCommandExecutor adb,
+                  OcrProxyService ocr, ScreenshotService screenshot,
+                  DeviceService deviceService, ReplayStepLogService stepLogService,
+                  ImageTempStore imageTempStore, ObjectMapper objectMapper,
+                  DiagnosisService diagnosisService) {
+        this(scriptRepo, stepRepo, runRepo, roundRepo, stepLogRepo, adb, ocr, screenshot,
+                deviceService, stepLogService, imageTempStore, objectMapper, diagnosisService, null);
+    }
 
     private final Map<String, ReplayProgress> runProgress  = new ConcurrentHashMap<>();
     private final Set<String>                 cancelledRuns = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -461,9 +498,11 @@ public class ReplayService {
                 };
                 String[] tierDesc = {"局部严格", "全图宽松", "全图保底"};
                 OcrProxyService.OcrClickResult res = OcrProxyService.OcrClickResult.notFound();
+                String latestImage = null;
                 for (int attempt = 1; attempt <= tiers.length; attempt++) {
                     boolean reused = attempt == 1 && preCapture != null && !preCapture.isEmpty();
                     String img = reused ? preCapture : screenshot.getBase64Png(udid);
+                    latestImage = img;
                     dbg.add("尝试 " + attempt + "/" + tiers.length + " [" + tierDesc[attempt - 1] + "]"
                             + "  截图=" + (reused ? "复用" : "新截图"));
                     res = ocr.clickByText(img, target, step.getHintX(), step.getHintY(), tiers[attempt - 1]);
@@ -481,6 +520,28 @@ public class ReplayService {
                     if (attempt < tiers.length) Thread.sleep(1200);
                 }
                 if (!res.isFound()) {
+                    if (vlmLocator != null) {
+                        if (latestImage == null || latestImage.isEmpty()) {
+                            latestImage = screenshot.getBase64Png(udid);
+                        }
+                        VlmLocateRequest request = new VlmLocateRequest(
+                                step.getType(), target, "Click text: " + target, latestImage,
+                                new VlmLocateRequest.ScreenInfo(screenW, screenH),
+                                new VlmLocateRequest.Point(step.getHintX(), step.getHintY()),
+                                List.of(), null, null);
+                        VlmLocator.LocateDecision decision = vlmLocator.locate(request);
+                        if (decision.accepted() && decision.result().isPresent()) {
+                            VlmLocateResult vlmResult = decision.result().get();
+                            VlmLocateRequest.Point point = vlmResult.clickPoint();
+                            dbg.add("VLM provider=" + vlmResult.provider()
+                                    + " confidence=" + fmt(vlmResult.confidence())
+                                    + " reason=" + decision.reason());
+                            dbg.add("✅ VLM 点击坐标=(" + fmt(point.x()) + ", " + fmt(point.y()) + ")");
+                            adb.tap(udid, point.x(), point.y(), screenW, screenH);
+                            return new double[]{point.x(), point.y()};
+                        }
+                        dbg.add("VLM rejected reason=" + decision.reason());
+                    }
                     throw new OcrTextNotFoundException(
                             "文字 \"" + target + "\" 未找到，已重试 3 次");
                 }
