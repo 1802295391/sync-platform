@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-@Component
+@Component("mock")
 public class MockVlmProvider implements VlmProvider {
     private final VlmLocatorProperties properties;
 

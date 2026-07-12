@@ -13,7 +13,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +45,29 @@ class VlmLocatorTest {
     }
 
     @Test
+    void selectsConfiguredProviderFromResolver() {
+        VlmLocatorProperties properties = enabledProperties();
+        properties.setProvider("selected");
+        VlmLocateResult selected = result("Confirm", box(), point(), .9);
+        VlmProvider ignored = request -> { throw new AssertionError("unselected provider must not be called"); };
+
+        VlmLocator locator = new VlmLocator(properties,
+                new VlmProviderResolver(Map.of("ignored", ignored, "selected", request -> selected)));
+
+        assertThat(locator.locate(request("Confirm", point())).result()).contains(selected);
+    }
+
+    @Test
+    void rejectsUnknownConfiguredProviderWithoutCallingAnyProvider() {
+        VlmLocatorProperties properties = enabledProperties();
+        properties.setProvider("missing");
+        VlmProvider provider = request -> { throw new AssertionError("provider must not be called"); };
+
+        assertRejected(new VlmLocator(properties, new VlmProviderResolver(Map.of("known", provider))),
+                "UNKNOWN_PROVIDER");
+    }
+
+    @Test
     void rejectsWhenDisabledWithoutCallingProvider() {
         VlmLocatorProperties properties = enabledProperties();
         properties.setEnabled(false);
@@ -63,7 +85,13 @@ class VlmLocatorTest {
 
     @Test
     void rejectsLowConfidence() {
-        assertRejected(result("Confirm", box(), point(), .849), "LOW_CONFIDENCE");
+        VlmLocateResult result = result("Confirm", box(), point(), .849);
+        VlmLocator.LocateDecision decision = locator(enabledProperties(), ignored -> result)
+                .locate(request("Confirm", point()));
+
+        assertThat(decision.accepted()).isFalse();
+        assertThat(decision.result()).contains(result);
+        assertThat(decision.reason()).isEqualTo("LOW_CONFIDENCE");
     }
 
     @ParameterizedTest
@@ -115,7 +143,7 @@ class VlmLocatorTest {
         VlmLocateRequest request = request("Confirm", new Point(.1, .1));
         VlmLocateResult result = result("Confirm", box(), point(), .9);
 
-        assertRejected(new VlmLocator(enabledProperties(), ignored -> result).locate(request), "HINT_TOO_FAR");
+        assertRejected(locator(enabledProperties(), ignored -> result).locate(request), "HINT_TOO_FAR");
     }
 
     @ParameterizedTest
@@ -124,7 +152,7 @@ class VlmLocatorTest {
         VlmLocateRequest request = request(target, point());
         VlmLocateResult result = result(matched, box(), point(), .9);
 
-        assertThat(new VlmLocator(enabledProperties(), ignored -> result).locate(request).accepted()).isTrue();
+        assertThat(locator(enabledProperties(), ignored -> result).locate(request).accepted()).isTrue();
     }
 
     static Stream<Arguments> matchingTexts() {
@@ -162,7 +190,7 @@ class VlmLocatorTest {
 
     private void assertRejected(VlmLocateResult result, String reason) {
         VlmLocateRequest request = request("Confirm", point());
-        assertRejected(new VlmLocator(enabledProperties(), ignored -> result).locate(request), reason);
+        assertRejected(locator(enabledProperties(), ignored -> result).locate(request), reason);
     }
 
     private void assertRejected(VlmLocator locator, String reason) {
@@ -171,12 +199,11 @@ class VlmLocatorTest {
 
     private void assertRejected(VlmLocator.LocateDecision decision, String reason) {
         assertThat(decision.accepted()).isFalse();
-        assertThat(decision.result()).isEqualTo(Optional.empty());
         assertThat(decision.reason()).isEqualTo(reason);
     }
 
     private VlmLocator locator(VlmLocatorProperties properties, VlmProvider provider) {
-        return new VlmLocator(properties, provider);
+        return new VlmLocator(properties, new VlmProviderResolver(Map.of("mock", provider)));
     }
 
     private static VlmLocatorProperties enabledProperties() {

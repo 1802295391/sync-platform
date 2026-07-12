@@ -96,7 +96,7 @@ class ReplayServiceVlmFallbackTest {
         VlmLocateRequest request = captor.getValue();
         assertEquals("TAP_TEXT", request.actionType());
         assertEquals("Confirm", request.targetText());
-        assertEquals("Click text: Confirm", request.instruction());
+        assertEquals("点击文字为「Confirm」的可交互控件", request.instruction());
         assertEquals(screenshotPayload, request.screenshotBase64());
         assertEquals(new VlmLocateRequest.ScreenInfo(1000, 2000), request.screen());
         assertEquals(new VlmLocateRequest.Point(.4, .6), request.recordedHint());
@@ -130,6 +130,32 @@ class ReplayServiceVlmFallbackTest {
             assertTrue(String.join("\n", debug).contains(reason));
             assertFalse(String.join("\n", debug).contains("SECRET_" + reason));
         }
+    }
+
+    @Test
+    void rejectedVlmCandidateLogsSafeMetadataButNeverScreenshot() throws Exception {
+        String screenshotPayload = "SECRET_BASE64_SCREENSHOT";
+        when(screenshot.getBase64Png("device")).thenReturn(screenshotPayload);
+        when(ocr.clickByText(anyString(), eq("Confirm"), anyDouble(), anyDouble(), any()))
+                .thenReturn(OcrProxyService.OcrClickResult.notFound());
+        VlmLocateResult rejected = new VlmLocateResult(true, "Confirm",
+                new VlmLocateRequest.BoundingBox(.4, .4, .6, .6),
+                new VlmLocateRequest.Point(.5, .5), .42, "MODEL_MATCH", "safe-provider");
+        when(vlmLocator.locate(any())).thenReturn(
+                new VlmLocator.LocateDecision(false, java.util.Optional.of(rejected), "LOW_CONFIDENCE"));
+        List<String> debug = new ArrayList<>();
+
+        assertThrows(OcrTextNotFoundException.class,
+                () -> service.executeStep(tapStep(), "device", 1000, 2000, "", debug));
+
+        String joined = String.join("\n", debug);
+        assertTrue(joined.contains("LOW_CONFIDENCE"));
+        assertTrue(joined.contains("safe-provider"));
+        assertTrue(joined.contains("0.420"));
+        assertTrue(joined.contains("bbox=(0.400, 0.400, 0.600, 0.600)"));
+        assertTrue(joined.contains("click=(0.500, 0.500)"));
+        assertFalse(joined.contains(screenshotPayload));
+        verify(adb, never()).tap(anyString(), anyDouble(), anyDouble(), anyInt(), anyInt());
     }
 
     private ReplayStep tapStep() {

@@ -513,7 +513,7 @@ public class ReplayService {
                         latestImage = screenshot.getBase64Png(udid);
                     }
                     VlmLocateRequest request = new VlmLocateRequest(
-                            step.getType(), target, "Click text: " + target, latestImage,
+                            step.getType(), target, "点击文字为「" + target + "」的可交互控件", latestImage,
                             new VlmLocateRequest.ScreenInfo(screenW, screenH),
                             new VlmLocateRequest.Point(step.getHintX(), step.getHintY()),
                             List.of(), null, null);
@@ -528,7 +528,23 @@ public class ReplayService {
                         adb.tap(udid, point.x(), point.y(), screenW, screenH);
                         return new double[]{point.x(), point.y()};
                     }
-                    dbg.add("VLM rejected reason=" + decision.reason());
+                    StringBuilder rejection = new StringBuilder("VLM rejected reason=").append(decision.reason());
+                    decision.result().ifPresent(candidate -> {
+                        rejection.append(" provider=").append(candidate.provider())
+                                .append(" confidence=").append(fmt(candidate.confidence()));
+                        if (candidate.boundingBox() != null) {
+                            VlmLocateRequest.BoundingBox box = candidate.boundingBox();
+                            rejection.append(" bbox=(").append(fmt(box.left())).append(", ")
+                                    .append(fmt(box.top())).append(", ").append(fmt(box.right())).append(", ")
+                                    .append(fmt(box.bottom())).append(")");
+                        }
+                        if (candidate.clickPoint() != null) {
+                            VlmLocateRequest.Point point = candidate.clickPoint();
+                            rejection.append(" click=(").append(fmt(point.x())).append(", ")
+                                    .append(fmt(point.y())).append(")");
+                        }
+                    });
+                    dbg.add(rejection.toString());
                     throw new OcrTextNotFoundException(
                             "文字 \"" + target + "\" 未找到，已重试 3 次");
                 }
