@@ -22,6 +22,18 @@ ocr:
   service:
     url: ${OCR_SERVICE_URL:http://localhost:8000}
 
+vlm:
+  locator:
+    enabled: false
+    provider: mock
+    confidence-threshold: 0.85
+    max-hint-distance: 0.35
+    max-bbox-area-ratio: 0.35
+    top-unsafe-ratio: 0.03
+    bottom-unsafe-ratio: 0.04
+    mock:
+      responses: {}
+
 adb:
   path: ${ADB_PATH:/Users/lxh/.workbuddy/binaries/android/platform-tools/adb}
 

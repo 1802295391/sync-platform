@@ -1,6 +1,5 @@
 package com.sync.core.service;
 
-import com.sync.core.entity.Device;
 import com.sync.core.entity.SessionSlave;
 import com.sync.core.entity.SyncSession;
 import com.sync.core.repository.DeviceRepository;
@@ -11,8 +10,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.SetOperations;
-import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.List;
 
@@ -26,16 +23,11 @@ class SessionServiceTest {
     @Mock SyncSessionRepository sessionRepository;
     @Mock SessionSlaveRepository slaveRepository;
     @Mock DeviceRepository deviceRepository;
-    @Mock StringRedisTemplate redisTemplate;
-    @Mock SetOperations<String, String> setOps;
+    @Mock DeviceStateStore stateStore;
     @InjectMocks SessionService sessionService;
 
     @Test
     void shouldCreateSessionWithMasterAndSlaves() {
-        Device master = new Device(); master.setId(1L); master.setUdid("MASTER");
-        Device slave1 = new Device(); slave1.setId(2L); slave1.setUdid("SLAVE1");
-
-        when(redisTemplate.opsForSet()).thenReturn(setOps);
         when(sessionRepository.save(any())).thenAnswer(inv -> {
             SyncSession s = inv.getArgument(0);
             s.setId(100L);
@@ -48,17 +40,18 @@ class SessionServiceTest {
         assertThat(session.getMasterDeviceId()).isEqualTo(1L);
         assertThat(session.getStatus()).isEqualTo("active");
         verify(slaveRepository).save(any(SessionSlave.class));
+        verify(stateStore).addSlave(100L, 2L);
     }
 
     @Test
-    void addSlaves_savesNewEntitiesAndUpdatesRedis() {
-        when(redisTemplate.opsForSet()).thenReturn(setOps);
+    void addSlaves_savesNewEntitiesAndUpdatesStateStore() {
         when(slaveRepository.existsById(any())).thenReturn(false);
 
         sessionService.addSlaves(1L, List.of(3L, 4L));
 
         verify(slaveRepository, times(2)).save(any(SessionSlave.class));
-        verify(setOps).add("session:1:devices", "3", "4");
+        verify(stateStore).addSlave(1L, 3L);
+        verify(stateStore).addSlave(1L, 4L);
     }
 
     @Test
@@ -68,6 +61,6 @@ class SessionServiceTest {
         sessionService.addSlaves(1L, List.of(3L));
 
         verify(slaveRepository, never()).save(any());
-        verifyNoInteractions(redisTemplate);
+        verifyNoInteractions(stateStore);
     }
 }

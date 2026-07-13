@@ -8,8 +8,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -25,8 +23,7 @@ import static org.mockito.Mockito.*;
 class DeviceServiceTest {
 
     @Mock DeviceRepository deviceRepository;
-    @Mock StringRedisTemplate redisTemplate;
-    @Mock ValueOperations<String, String> valueOps;
+    @Mock DeviceStateStore stateStore;
     @InjectMocks DeviceService deviceService;
 
     private AgentMessage.DeviceInfo sonicInfo() {
@@ -45,8 +42,6 @@ class DeviceServiceTest {
     void shouldRegisterNewDevice() {
         when(deviceRepository.findByUdid("UDID_001")).thenReturn(Optional.empty());
         when(deviceRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-
         deviceService.syncDevice("agent_01", sonicInfo());
 
         verify(deviceRepository).save(argThat(d ->
@@ -57,6 +52,7 @@ class DeviceServiceTest {
             d.getResolutionH() == 2400 &&
             d.getPlatform() == 1
         ));
+        verify(stateStore).setStatus("UDID_001", 30L);
     }
 
     @Test
@@ -68,11 +64,10 @@ class DeviceServiceTest {
 
         when(deviceRepository.findByUdid("UDID_001")).thenReturn(Optional.of(existing));
         when(deviceRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-
         deviceService.syncDevice("agent_01", sonicInfo());
 
         verify(deviceRepository).save(argThat(d -> d.getStatus().equals("online")));
+        verify(stateStore).setStatus("UDID_001", 30L);
     }
 
     @Test
@@ -106,8 +101,6 @@ class DeviceServiceTest {
     void syncDeviceSetsLastSeenWhenOnline() {
         when(deviceRepository.findByUdid("UDID_001")).thenReturn(Optional.empty());
         when(deviceRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-
         deviceService.syncDevice("agent_01", sonicInfo());
 
         verify(deviceRepository).save(argThat(d -> d.getLastSeen() != null));
@@ -127,6 +120,7 @@ class DeviceServiceTest {
         assertEquals("offline", b.getStatus());
         assertEquals("online", a.getStatus());
         verify(deviceRepository).save(b);
+        verify(stateStore).removeStatus("B");
         verify(deviceRepository, never()).save(a);
         verify(deviceRepository, never()).save(c);
     }
@@ -148,6 +142,7 @@ class DeviceServiceTest {
         assertEquals("online", fresh.getStatus());
         assertEquals("online", nullSeen.getStatus());
         verify(deviceRepository).save(stale);
+        verify(stateStore).removeStatus("S");
         verify(deviceRepository, never()).save(fresh);
         verify(deviceRepository, never()).save(nullSeen);
     }

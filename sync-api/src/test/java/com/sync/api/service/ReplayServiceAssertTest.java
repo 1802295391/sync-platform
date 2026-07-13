@@ -36,6 +36,7 @@ class ReplayServiceAssertTest {
     @Mock ReplayStepLogService   stepLogService;
     @Mock ImageTempStore         imageTempStore;
     @Mock DiagnosisService       diagnosisService;
+    @Mock VlmLocator             vlmLocator;
 
     ReplayService service;
     final ObjectMapper objectMapper = new ObjectMapper();
@@ -43,7 +44,7 @@ class ReplayServiceAssertTest {
     @BeforeEach
     void setUp() {
         service = new ReplayService(scriptRepo, stepRepo, runRepo, roundRepo, stepLogRepo, adb, ocr, screenshot,
-                deviceService, stepLogService, imageTempStore, objectMapper, diagnosisService);
+                deviceService, stepLogService, imageTempStore, objectMapper, diagnosisService, vlmLocator);
     }
 
     @Test
